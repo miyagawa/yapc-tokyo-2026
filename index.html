@@ -86,6 +86,28 @@ footer{margin-top:20px;font-size:12px;color:var(--muted);padding:0 4px}
 #jump{position:fixed;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:6;border:0;border-radius:999px;
   background:var(--accent);color:#fff;font:inherit;font-weight:700;padding:10px 16px;box-shadow:0 2px 8px rgba(0,0,0,.25);display:none}
 @media (prefers-color-scheme: dark){#jump{color:#16171a}}
+/* wide screens: room grid (JS switches #list to .grid at the same breakpoint) */
+@media (min-width:1000px){
+  .wrap{max-width:1560px;padding-left:20px;padding-right:20px}
+  #list:not(.grid),section.ics,footer,header.top{max-width:720px;margin-left:auto;margin-right:auto}
+  header.top{max-width:none}
+}
+#list.grid{display:grid;column-gap:6px;margin-top:6px}
+.ghead{position:sticky;top:var(--bar-h,0px);z-index:4;background:var(--bg);padding:8px 8px 6px;font-weight:700;font-size:14px;
+  color:var(--tc,var(--fg));border-bottom:2px solid var(--tc,var(--line));margin-bottom:4px}
+.gtime{grid-column:1;border-top:1px solid var(--line);padding:2px 4px 0 0;font-variant-numeric:tabular-nums}
+.gtime>div{position:sticky;top:calc(var(--bar-h,0px) + 40px);display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+.gtime .t{font-size:15px;font-weight:700}
+.gcell{min-width:0;padding-bottom:4px;display:flex;flex-direction:column}
+.gcell>.card{flex:1;margin:0;padding:8px 10px}
+.grid .card .trk{display:none}
+.grid .card .title{font-size:15px}
+.grid .card .acts{flex-wrap:wrap;gap:4px 12px;font-size:12px}
+.gcell.full>.card{border-left-width:4px}
+.gbrk{flex:1;font-size:12px;color:var(--muted);padding:2px 8px;border-radius:6px;background:var(--chip);display:flex;gap:8px;align-items:center;min-height:18px}
+.gbrk .bt{font-variant-numeric:tabular-nums}
+.gcell.dim{opacity:.3}
+.gcell.dim:hover,.gcell.dim:focus-within{opacity:1}
 </style>
 </head>
 <body>
@@ -193,6 +215,49 @@ function slotHtml(t,items,now,nextT,withDate){
     (isNow?'<span class="badge now">NOW</span>':isNext?'<span class="badge next">NEXT</span>':"")+'</h2>'+
     real.map(function(e){return card(e,e.s<=now&&now<e.e?"now":isNext?"next":"")}).join("")+'</div>';
 }
+var WIDE=window.matchMedia("(min-width: 1000px)");
+var U=5*60e3; // grid row = 5 minutes
+function gridHtml(pool,now,nextT){
+  var cols=tracks.filter(function(t){return pool.some(function(e){return e.track===t})});
+  if(cols.length<2)return null;
+  var t0=Infinity,t1=-Infinity;
+  pool.forEach(function(e){t0=Math.min(t0,e.s);t1=Math.max(t1,e.e)});
+  // identical breaks in several rooms become one item
+  var groups={},items=[];
+  pool.forEach(function(e){
+    if(e.brk){var k=e.s+"|"+e.e+"|"+e.title;if(groups[k]){groups[k].tr.push(e.track);return}items.push(groups[k]={ev:e,tr:[e.track]})}
+    else items.push({ev:e,tr:[e.track]});
+  });
+  // an item that nothing else overlaps (keynote, lunch, shared break) spans every room
+  var cells=[];
+  items.forEach(function(it){
+    var alone=!items.some(function(o){return o!==it&&o.ev.s<it.ev.e&&it.ev.s<o.ev.e});
+    if(alone)cells.push({ev:it.ev,c0:2,c1:cols.length+2,full:true});
+    else it.tr.forEach(function(tr){var c=cols.indexOf(tr)+2;cells.push({ev:it.ev,c0:c,c1:c+1})});
+  });
+  var row=function(ms){return Math.round((ms-t0)/U)+2};
+  var n=row(t1)-2;
+  var h='';
+  cols.forEach(function(t,i){var c=TRACK_COLOR[t];h+='<div class="ghead" style="grid-row:1;grid-column:'+(i+2)+(c?';--tc:var('+c+')':"")+'">'+esc(t)+'</div>'});
+  h='<div class="ghead" style="grid-row:1;grid-column:1"></div>'+h;
+  var starts=[];
+  cells.forEach(function(x){if(starts.indexOf(x.ev.s)<0)starts.push(x.ev.s)});
+  starts.sort(function(a,b){return a-b});
+  starts.forEach(function(t,i){
+    var real=pool.filter(function(e){return e.s===t&&!e.brk&&visible(e)});
+    var isNow=real.some(function(e){return e.s<=now&&now<e.e}),isNext=t===nextT&&real.length;
+    h+='<div class="gtime" id="s'+t+'" style="grid-row:'+row(t)+'/'+(i+1<starts.length?row(starts[i+1]):n+2)+'"><div><span class="t">'+hm(t)+'</span>'+
+      (isNow?'<span class="badge now">NOW</span>':isNext?'<span class="badge next">NEXT</span>':"")+'</div></div>';
+  });
+  cells.forEach(function(x){
+    var e=x.ev,st='grid-row:'+row(e.s)+'/'+Math.max(row(e.e),row(e.s)+1)+';grid-column:'+x.c0+'/'+x.c1;
+    if(e.brk){h+='<div class="gcell'+(x.full?" full":"")+'" style="'+st+'"><div class="gbrk"><span class="bt">'+hm(e.s)+'–'+hm(e.e)+'</span><span>'+esc(e.title)+'</span></div></div>';return}
+    var dim=!x.full&&!visible(e);
+    h+='<div class="gcell'+(x.full?" full":"")+(dim?" dim":"")+'" style="'+st+'">'+card(e,e.s<=now&&now<e.e?"now":e.s===nextT&&visible(e)?"next":"")+'</div>';
+  });
+  return {html:h,cols:cols.length,rows:n};
+}
+function setBarH(){document.documentElement.style.setProperty("--bar-h",document.querySelector(".bar").offsetHeight+"px")}
 function render(scroll){
   renderBars();
   var now=nowMs(),list=$("list"),html="",q=state.q;
@@ -213,11 +278,18 @@ function render(scroll){
   }else{
     pool=events.filter(function(e){return e.s&&e.day===state.day&&(e.brk?state.track==="all"||state.track===e.track:visible(e))});
   }
+  // wide screens: one column per room; the track filter / ★ dim other talks instead of hiding them
+  var g=!q&&state.day!=="tbd"&&WIDE.matches?gridHtml(events.filter(function(e){return e.s&&e.day===state.day}),now,nextT):null;
+  list.className=g?"grid":"";
+  list.style.gridTemplateColumns=g?"64px repeat("+g.cols+",minmax(0,1fr))":"";
+  list.style.gridTemplateRows=g?"auto repeat("+g.rows+",minmax(7px,auto))":"";
+  if(g){list.innerHTML=g.html;setBarH()}else{
   var slots={},order=[];
   pool.forEach(function(e){if(!slots[e.s]){slots[e.s]=[];order.push(e.s)}slots[e.s].push(e)});
   order.forEach(function(t){html+=slotHtml(t,slots[t],now,nextT,withDate)});
   if(tbd.length)html+='<div class="slot"><h2><span class="t">時間未定</span>（LT などの採択トーク）</h2>'+tbd.map(function(e){return card(e)}).join("")+'</div>';
   list.innerHTML=html||'<p class="empty">'+(q?"「"+esc(q)+"」に一致するトークはありません":state.track==="star"?"★を付けたトークはまだありません。各トークの ☆ をタップしてください。":"該当するトークはありません")+'</p>';
+  }
   var j=$("jump");
   if(target===null){j.style.display="none";return}
   j.style.display="block";
@@ -228,7 +300,7 @@ function render(scroll){
   };
   if(scroll&&!q&&state.day===jstDate(target)&&jstDate(now)===state.day)go(target);
 }
-function go(t){var el=$("s"+t);if(el){var y=el.getBoundingClientRect().top+scrollY-document.querySelector(".bar").offsetHeight-4;scrollTo({top:y,behavior:"smooth"})}}
+function go(t){var el=$("s"+t);if(el){var gh=document.querySelector("#list.grid .ghead");var y=el.getBoundingClientRect().top+scrollY-document.querySelector(".bar").offsetHeight-(gh?gh.offsetHeight+4:0)-4;scrollTo({top:y,behavior:"smooth"})}}
 
 $("list").addEventListener("click",function(ev){
   var b=ev.target.closest("button.star");if(!b)return;
@@ -256,6 +328,10 @@ $("q").addEventListener("input",function(){
   clearTimeout(qt);var v=this.value;
   qt=setTimeout(function(){state.q=v.trim().toLowerCase();render(false);scrollTo(0,0)},150);
 });
+// switch between cards and grid when the window crosses the breakpoint
+var onWide=function(){if(events.length)render(false)};
+if(WIDE.addEventListener)WIDE.addEventListener("change",onWide);else if(WIDE.addListener)WIDE.addListener(onWide);
+window.addEventListener("resize",function(){if($("list").className)setBarH()});
 if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostname==="localhost"))navigator.serviceWorker.register("sw.js").catch(function(){});
 
 var base=location.href.replace(/[?#].*$/,"").replace(/[^/]*$/,"");
