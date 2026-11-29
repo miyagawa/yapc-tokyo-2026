@@ -16,6 +16,7 @@
   --accent:#b3261e;--accent-bg:#fbe9e7;--next:#1f5fbf;--next-bg:#e6eefb;
   --chip:#ecece7;--chip-on:#1d1e20;--chip-on-fg:#fff;--star:#d99a00;
   --tA:#b3261e;--tB:#1f5fbf;--tC:#2e7d32;--tH:#8e44ad;--tO:#b26a00;
+  --ng:#a3123a;--ng-bg:#fde4ea;--ng-line:#f1a3b5;
 }
 @media (prefers-color-scheme: dark){
   :root{
@@ -23,6 +24,7 @@
     --accent:#ff8a80;--accent-bg:#3a2321;--next:#8ab4f8;--next-bg:#1e2a3d;
     --chip:#2b2e33;--chip-on:#ececea;--chip-on-fg:#16171a;--star:#ffc93c;
     --tA:#ff8a80;--tB:#8ab4f8;--tC:#81c995;--tH:#d7aefb;--tO:#fdc56b;
+    --ng:#ffb3c1;--ng-bg:#4a1d27;--ng-line:#8c3346;
   }
 }
 *{box-sizing:border-box}
@@ -58,6 +60,9 @@ input#q{flex:1;min-width:0;font:inherit;font-size:16px;padding:7px 12px;border-r
 .card.next{background:var(--next-bg)}
 .meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
 .trk{font-weight:700;color:var(--tc,var(--muted))}
+.tags{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 0}
+.ng{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-weight:700;line-height:1.4;border-radius:5px;padding:1px 7px;
+  color:var(--ng);background:var(--ng-bg);border:1px solid var(--ng-line);white-space:nowrap}
 .title{font-size:16px;font-weight:700;margin:3px 0 2px;line-height:1.4;overflow-wrap:anywhere}
 .title a{text-decoration:none}
 .title a:active{text-decoration:underline}
@@ -92,7 +97,7 @@ footer{margin-top:20px;font-size:12px;color:var(--muted);padding:0 4px}
 <div class="bar">
   <div class="row" id="days" role="group" aria-label="日付"></div>
   <div class="row" id="tracks" role="group" aria-label="トラック"></div>
-  <div class="row"><input type="search" id="q" placeholder="検索（タイトル・登壇者）" autocomplete="off" enterkeyhint="search" aria-label="検索"></div>
+  <div class="row"><input type="search" id="q" placeholder="検索（タイトル・登壇者・写真NG）" autocomplete="off" enterkeyhint="search" aria-label="検索"></div>
 </div>
 <main id="list"><p class="empty">読み込み中…</p></main>
 <section class="ics" id="ics">
@@ -119,6 +124,8 @@ var DAY_LABEL={"2026-11-27":"11/27 (金) 前夜祭","2026-11-28":"11/28 (土) Da
 var TRACK_COLOR={"Track A":"--tA","Track B":"--tB","Track C":"--tC","ハンズオン":"--tH","踊り場":"--tO"};
 var SHORT_DAY={"2026-11-27":"11/27","2026-11-28":"11/28","2026-11-29":"11/29"};
 var BREAK=/^(休憩|転換|間|ランチ休憩)$/;
+var TAG_ICON={"写真NG":"📵","動画NG":"🎥"};
+var TAG_LABEL={"写真NG":"写真撮影NG","動画NG":"動画撮影NG"};
 var $=function(id){return document.getElementById(id)};
 var store={get:function(k,d){try{var v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},
   set:function(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
@@ -157,6 +164,7 @@ function card(e,cls){
     '<div class="meta">'+(e.track?'<span class="trk">'+esc(e.track)+'</span>':"")+
     (e.s?'<span>'+hm(e.s)+'–'+hm(end)+'</span>':"")+(e.length?'<span>'+e.length+'分</span>':"")+
     (cls==="now"?'<span class="badge now">開催中</span>':cls==="next"?'<span class="badge next">次</span>':"")+'</div>'+
+    (e.tags&&e.tags.length?'<div class="tags">'+e.tags.map(function(t){return'<span class="ng" title="'+esc(TAG_LABEL[t]||t)+'"><span aria-hidden="true">'+(TAG_ICON[t]||"⚠️")+'</span>'+esc(t)+'</span>'}).join("")+'</div>':"")+
     '<div class="title">'+title+'</div>'+
     (e.speaker?'<div class="sp">'+esc(e.speaker)+(e.twitter?' <span class="tw">@'+esc(e.twitter)+'</span>':"")+'</div>':"")+
     (e.abstract?'<details><summary>概要</summary><p>'+esc(e.abstract)+'</p></details>':"")+
@@ -172,7 +180,7 @@ function visible(e){
   return true;
 }
 function matches(e,q){
-  return [e.title,e.speaker,e.twitter,e.track].some(function(v){return v&&v.toLowerCase().indexOf(q)>=0});
+  return [e.title,e.speaker,e.twitter,e.track].concat(e.tags||[]).some(function(v){return v&&v.toLowerCase().indexOf(q)>=0});
 }
 function slotHtml(t,items,now,nextT,withDate){
   var real=items.filter(function(e){return !e.brk});

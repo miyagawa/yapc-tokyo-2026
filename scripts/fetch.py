@@ -16,6 +16,7 @@ OFFICIAL = "https://fortee.jp/yapc-tokyo-2026/timetable"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 JST = timezone(timedelta(hours=9))
 CAL_NAME = "YAPC::Tokyo 2026 (非公式)"
+TAG_ICON = {"写真NG": "📵", "動画NG": "🎥"}
 
 
 def fetch():
@@ -41,6 +42,8 @@ def normalize(items):
             "speaker": sp.get("name"),
             "twitter": sp.get("twitter"),
             "abstract": (x.get("abstract") or "").replace("\r\n", "\n").strip(),
+            # e.g. 写真NG / 動画NG (photo / video not allowed)
+            "tags": [t["name"] for t in x.get("tags") or [] if t.get("name")] or None,
         }
         out.append({k: v for k, v in e.items() if v not in (None, "")})
     out.sort(key=lambda e: (e.get("start") or "9999", e.get("track_sort", 99)))
@@ -80,6 +83,8 @@ def vevent(e, stamps):
     if e.get("speaker") and e["type"] == "talk":
         title = f"{title} — {e['speaker']}"
     desc = []
+    for t in e.get("tags", []):
+        desc.append(f"{TAG_ICON.get(t, '⚠️')} {t}")
     if e.get("speaker"):
         desc.append(f"登壇者: {e['speaker']}")
     if e.get("url"):

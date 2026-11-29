@@ -1,7 +1,7 @@
 // Offline support for bad conference Wi-Fi.
 // Network first (so timetable changes show up), but fall back to the cached copy
 // after 3 seconds or when offline.
-var CACHE = "yapc-tokyo-2026-v1";
+var CACHE = "yapc-tokyo-2026-v2";
 var PRECACHE = ["./", "favicon.svg", "data/timetable.json", "ics/all.ics", "ics/talks.ics"];
 
 self.addEventListener("install", function (e) {
